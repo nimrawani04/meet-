@@ -17,6 +17,7 @@ import re
 from collections import Counter, defaultdict
 
 from .embeddings import semantic_similarity
+from .decision_events import record_decision_event
 
 from ..models import (
     Conflict,
@@ -335,6 +336,7 @@ def analyze_and_append_turn(
 ) -> dict:
     """Process one new turn, mutate `state`, recompute analytics, return delta events."""
     events: list[tuple[str, dict]] = []
+    decision_events: list[dict] = []
     seq = len(state.utterances) + 1
     words = text.split()
     word_count = len(words)
@@ -479,6 +481,9 @@ def analyze_and_append_turn(
             utt.tags.append("Adoption" if is_adopt else ("Builds On" if is_proposal else "Agreement"))
 
             if related_idea:
+                previous_status = related_idea.status
+                was_supporter = speaker.id in related_idea.supporter_ids
+                was_refiner = speaker.id in related_idea.refined_by_ids
                 if speaker.id not in related_idea.supporter_ids:
                     related_idea.supporter_ids.append(speaker.id)
                 if is_proposal and speaker.id not in related_idea.refined_by_ids:
@@ -489,6 +494,34 @@ def analyze_and_append_turn(
                     related_idea.outcome_note = f"Finalized by {speaker.name} (Turn #{seq})"
                 elif related_idea.status == "proposed":
                     related_idea.status = "building"
+
+                if not was_supporter:
+                    decision_events.append({
+                        "event_type": "idea_supported",
+                        "idea_id": related_idea.id,
+                        "details": {"idea_title": related_idea.title},
+                    })
+                if is_proposal and not was_refiner:
+                    decision_events.append({
+                        "event_type": "idea_refined",
+                        "idea_id": related_idea.id,
+                        "details": {"idea_title": related_idea.title},
+                    })
+                if related_idea.status != previous_status:
+                    if related_idea.status == "adopted":
+                        event_type = "idea_adopted"
+                    elif related_idea.status == "compromise":
+                        event_type = "idea_compromised"
+                    else:
+                        event_type = "idea_status_changed"
+                    decision_events.append({
+                        "event_type": event_type,
+                        "idea_id": related_idea.id,
+                        "from_status": previous_status,
+                        "to_status": related_idea.status,
+                        "details": {"idea_title": related_idea.title},
+                    })
+
                 if related_idea.id not in utt.idea_ids:
                     utt.idea_ids.append(related_idea.id)
                 events.append(("idea.updated", related_idea.model_dump()))
@@ -518,6 +551,27 @@ def analyze_and_append_turn(
         if "New Idea" not in utt.tags:
             utt.tags.append("New Idea")
         events.append(("idea.updated", created_idea.model_dump()))
+        decision_events.append({
+            "event_type": "idea_proposed",
+            "idea_id": created_idea.id,
+            "details": {"idea_title": created_idea.title},
+        })
+        if created_idea.status == "adopted":
+            decision_events.append({
+                "event_type": "idea_adopted",
+                "idea_id": created_idea.id,
+                "from_status": "proposed",
+                "to_status": "adopted",
+                "details": {"idea_title": created_idea.title, "adopted_in_proposal_turn": True},
+            })
+        elif created_idea.status == "compromise":
+            decision_events.append({
+                "event_type": "idea_compromised",
+                "idea_id": created_idea.id,
+                "from_status": "proposed",
+                "to_status": "compromise",
+                "details": {"idea_title": created_idea.title, "adopted_in_proposal_turn": True},
+            })
 
     # 4. Conflict detection
     if is_conflict and state.utterances:
@@ -584,8 +638,27 @@ def analyze_and_append_turn(
                 seq,
             )
             events.append(("conflict.detected", conflict.model_dump()))
+            decision_events.append({
+                "event_type": "conflict_detected",
+                "conflict_id": conflict.id,
+                "details": {"title": conflict.title, "severity": conflict.severity},
+            })
 
     state.utterances.append(utt)
+    for item in decision_events:
+        record_decision_event(
+            state,
+            item["event_type"],
+            seq=seq,
+            actor_speaker_id=speaker.id,
+            idea_id=item.get("idea_id"),
+            conflict_id=item.get("conflict_id"),
+            utterance_id=utt.id,
+            from_status=item.get("from_status"),
+            to_status=item.get("to_status"),
+            source="analyzer",
+            details=item.get("details"),
+        )
     events.insert(0, ("utterance.added", utt.model_dump()))
 
     recompute_analytics(state)
