@@ -80,6 +80,41 @@ synnoia/
         └── store/useMeetingStore.ts Zustand + WebSocket state management
 ```
 
+
+---
+
+## Optional Semantic Idea Matching
+
+Synnoia's default analyzer uses deterministic keyword, topic, and recency signals and
+continues to work without cloud API keys. An optional sentence-embedding layer can
+also connect semantically related ideas when participants use different wording.
+
+To enable it, install the optional dependency set from the repository root:
+
+```bash
+pip install -r server/requirements.txt
+pip install -r server/requirements-semantic.txt
+```
+
+Then set these variables in the server `.env` file:
+
+```env
+SEMANTIC_MATCHING_ENABLED=true
+SEMANTIC_MODEL_NAME=sentence-transformers/all-MiniLM-L6-v2
+SEMANTIC_SIMILARITY_THRESHOLD=0.58
+SEMANTIC_SIMILARITY_WEIGHT=0.75
+```
+
+The model is loaded lazily on the first semantic lookup and its embeddings are cached
+in memory. The first lookup may download the model. If the optional package or model
+cannot be loaded, Synnoia falls back to its existing keyword matcher. Semantic
+matching is disabled by default, so existing deployments do not gain a new dependency
+or model download until explicitly enabled.
+
+This is an initial semantic-matching baseline, not evidence of research novelty.
+Similarity thresholds and the embedding model should be validated against annotated
+meeting transcripts before being treated as reliable research results.
+
 ---
 
 ## Key API Endpoints
