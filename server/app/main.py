@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .config import settings
+from .analyzer.cognitive_graph import build_cognitive_graph
 from .engine import MeetingEngine
 from .models import (
     AddTurnRequest,
@@ -146,6 +147,21 @@ def list_meetings():
 @app.get("/api/meeting")
 def get_active_meeting():
     return {"meeting": engine.active_state.model_dump(), "system": engine.get_system_status()}
+
+
+@app.get("/api/meeting/graph")
+def get_active_meeting_graph():
+    """Return the active meeting's provenance-aware cognitive graph."""
+    return build_cognitive_graph(engine.active_state)
+
+
+@app.get("/api/meetings/{meeting_id}/graph")
+def get_meeting_graph(meeting_id: str):
+    """Return a stored meeting's cognitive graph without activating it."""
+    state = engine.db.get_meeting(meeting_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return build_cognitive_graph(state)
 
 
 @app.post("/api/meetings")
