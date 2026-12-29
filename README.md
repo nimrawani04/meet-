@@ -126,6 +126,18 @@ The backend exposes a derived, read-only graph projection for research and visua
 
 The graph contains meeting, speaker, topic, utterance, idea, and conflict nodes. Typed edges represent recorded participation, proposals, support, refinement, opposition, contradictions, topic references, and existing speaker-influence relationships. Edges preserve source turn sequence and utterance IDs when the underlying records provide that evidence. The graph is computed from meeting state and is not stored as a second source of truth.
 
+## Decision Provenance Timeline API
+
+Synnoia keeps an append-only decision-event ledger alongside each meeting state. Events are recorded as the analyzer processes turns and when a user manually changes an idea or conflict status.
+
+- `GET /api/meeting/decision-timeline` — recorded decision events for the active meeting.
+- `GET /api/meetings/{meeting_id}/decision-timeline` — events for a stored meeting without activating it.
+- Optional `through_seq` limits the transcript turn sequence; optional `event_type` filters one event category.
+
+Recorded categories include idea proposals, support, refinement, adoption or compromise, manual idea-status changes, detected conflicts, and manual conflict-status changes. Events include speaker and idea/conflict references, transcript turn and utterance provenance, audio-relative and wall-clock timestamps, source (analyzer or manual), and status transitions where applicable.
+
+Older saved meetings remain compatible. Their event history is **not** reconstructed from current idea/conflict statuses: the endpoint explicitly reports when no decision history is available. This avoids presenting guessed historical events as observed evidence.
+
 ## Key API Endpoints
 
 - `GET /api/health` — System, ASR & LLM readiness status
