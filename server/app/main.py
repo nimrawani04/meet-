@@ -9,7 +9,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .config import settings
-from .analyzer.cognitive_graph import build_cognitive_graph
+from .analyzer.cognitive_graph import build_cognitive_graph, build_graph_timeline
+from .analyzer.decision_review import analyze_decision_reviews
 from .engine import MeetingEngine
 from .models import (
     AddTurnRequest,
@@ -150,18 +151,60 @@ def get_active_meeting():
 
 
 @app.get("/api/meeting/graph")
-def get_active_meeting_graph():
-    """Return the active meeting's provenance-aware cognitive graph."""
-    return build_cognitive_graph(engine.active_state)
+def get_active_meeting_graph(through_seq: int | None = Query(default=None, ge=1)):
+    """Return the latest graph or a historical, evidence-bounded prefix."""
+    try:
+        return build_cognitive_graph(engine.active_state, through_seq=through_seq)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/meeting/graph/timeline")
+def get_active_meeting_graph_timeline(step: int = Query(default=5, ge=1, le=1000)):
+    """Return incremental cognitive-graph snapshots across meeting turns."""
+    return build_graph_timeline(engine.active_state, step=step)
+
+
+@app.get("/api/meeting/decision-review")
+def get_active_meeting_decision_review():
+    """Return transparent human-review cues for potentially rushed convergence."""
+    return analyze_decision_reviews(engine.active_state)
 
 
 @app.get("/api/meetings/{meeting_id}/graph")
-def get_meeting_graph(meeting_id: str):
-    """Return a stored meeting's cognitive graph without activating it."""
+def get_meeting_graph(
+    meeting_id: str,
+    through_seq: int | None = Query(default=None, ge=1),
+):
+    """Return a stored meeting graph without activating the meeting."""
     state = engine.db.get_meeting(meeting_id)
     if state is None:
         raise HTTPException(status_code=404, detail="Meeting not found")
-    return build_cognitive_graph(state)
+    try:
+        return build_cognitive_graph(state, through_seq=through_seq)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/meetings/{meeting_id}/graph/timeline")
+def get_meeting_graph_timeline(
+    meeting_id: str,
+    step: int = Query(default=5, ge=1, le=1000),
+):
+    """Return incremental graph snapshots for a stored meeting."""
+    state = engine.db.get_meeting(meeting_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return build_graph_timeline(state, step=step)
+
+
+@app.get("/api/meetings/{meeting_id}/decision-review")
+def get_meeting_decision_review(meeting_id: str):
+    """Return decision-review cues for a stored meeting."""
+    state = engine.db.get_meeting(meeting_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return analyze_decision_reviews(state)
 
 
 @app.post("/api/meetings")

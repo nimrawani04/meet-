@@ -117,15 +117,23 @@ meeting transcripts before being treated as reliable research results.
 
 ---
 
-## Cognitive Graph API
+## Cognitive Graph, Timeline & Decision Review APIs
 
-The backend exposes a derived, read-only graph projection for research and visualization:
+The backend exposes derived, read-only graph views for research and visualization:
 
-- `GET /api/meeting/graph` — cognitive graph for the active meeting.
-- `GET /api/meetings/{meeting_id}/graph` — graph for a stored meeting without activating it.
+- `GET /api/meeting/graph` — latest graph for the active meeting.
+- `GET /api/meeting/graph?through_seq=20` — graph reconstructed from records observed through a turn.
+- `GET /api/meeting/graph/timeline?step=5` — incremental graph snapshots across turn prefixes.
+- `GET /api/meeting/decision-review` — evidence-linked review cues for adopted ideas.
+- `GET /api/meetings/{meeting_id}/graph` — graph for a stored meeting; accepts the same optional `through_seq`.
+- `GET /api/meetings/{meeting_id}/graph/timeline?step=5` — timeline for a stored meeting.
+- `GET /api/meetings/{meeting_id}/decision-review` — review cues for a stored meeting.
 
-The graph contains meeting, speaker, topic, utterance, idea, and conflict nodes. Typed edges represent recorded participation, proposals, support, refinement, opposition, contradictions, topic references, and existing speaker-influence relationships. Edges preserve source turn sequence and utterance IDs when the underlying records provide that evidence. The graph is computed from meeting state and is not stored as a second source of truth.
+The graph represents meeting, speaker, topic, utterance, idea, and conflict nodes. Typed edges represent recorded participation, proposals, support, refinement, opposition, contradictions, topic references, and existing speaker-influence relationships. Nodes and edges include turn-sequence validity metadata; edges retain supporting turn sequences and utterance IDs when available. Timeline responses contain deltas for nodes/edges added or updated at each sampled prefix.
 
+**Historical-data limitation:** the current application stores the latest idea and conflict status, but not a complete status-change event log. Historical graph prefixes therefore suppress mutable idea/conflict status rather than pretending to reconstruct it. The timeline reconstructs observed entities and evidence, not every past database state.
+
+**Decision-review limitation:** review cues are transparent heuristics for human inspection, not a probability or proof of premature consensus, coercion, participant intent, or decision quality. Missing disagreement in a transcript is not proof of agreement. Validate the cues on manually annotated meetings before research claims.
 ## Key API Endpoints
 
 - `GET /api/health` — System, ASR & LLM readiness status
