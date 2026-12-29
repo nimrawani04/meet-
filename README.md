@@ -117,6 +117,15 @@ meeting transcripts before being treated as reliable research results.
 
 ---
 
+## Cognitive Graph API
+
+The backend exposes a derived, read-only graph projection for research and visualization:
+
+- `GET /api/meeting/graph` — cognitive graph for the active meeting.
+- `GET /api/meetings/{meeting_id}/graph` — graph for a stored meeting without activating it.
+
+The graph contains meeting, speaker, topic, utterance, idea, and conflict nodes. Typed edges represent recorded participation, proposals, support, refinement, opposition, contradictions, topic references, and existing speaker-influence relationships. Edges preserve source turn sequence and utterance IDs when the underlying records provide that evidence. The graph is computed from meeting state and is not stored as a second source of truth.
+
 ## Key API Endpoints
 
 - `GET /api/health` — System, ASR & LLM readiness status
