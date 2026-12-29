@@ -190,6 +190,32 @@ class MeetingAnalytics(BaseModel):
     summary: MeetingSummaryReport = Field(default_factory=MeetingSummaryReport)
 
 
+class DecisionEvent(BaseModel):
+    """Append-only record of a decision-relevant event with transcript provenance."""
+
+    id: str
+    seq: int
+    timestamp_s: float
+    event_type: Literal[
+        "idea_proposed",
+        "idea_supported",
+        "idea_refined",
+        "idea_adopted",
+        "idea_compromised",
+        "idea_status_changed",
+        "conflict_detected",
+        "conflict_status_changed",
+    ]
+    actor_speaker_id: str | None = None
+    idea_id: str | None = None
+    conflict_id: str | None = None
+    utterance_id: str | None = None
+    from_status: str | None = None
+    to_status: str | None = None
+    source: Literal["analyzer", "manual"] = "analyzer"
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
 class MeetingState(BaseModel):
     id: str
     title: str
@@ -202,6 +228,7 @@ class MeetingState(BaseModel):
     utterances: list[Utterance] = Field(default_factory=list)
     ideas: list[Idea] = Field(default_factory=list)
     conflicts: list[Conflict] = Field(default_factory=list)
+    decision_events: list[DecisionEvent] = Field(default_factory=list)
     topics: list[TopicSegment] = Field(default_factory=list)
     influence_edges: list[InfluenceEdge] = Field(default_factory=list)
     analytics: MeetingAnalytics = Field(default_factory=MeetingAnalytics)
