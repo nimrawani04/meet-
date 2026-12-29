@@ -306,6 +306,12 @@ class MeetingEngine:
                 idea.opponent_ids = list(dict.fromkeys(target_id if x == source_id else x for x in idea.opponent_ids))
                 idea.refined_by_ids = list(dict.fromkeys(target_id if x == source_id else x for x in idea.refined_by_ids))
 
+            # Keep decision-event actors aligned with the speaker identities used
+            # by the rest of the meeting after an explicit speaker merge.
+            for decision_event in self.active_state.decision_events:
+                if decision_event.actor_speaker_id == source_id:
+                    decision_event.actor_speaker_id = target_id
+
             for c in self.active_state.conflicts:
                 if c.speaker_a_id == source_id:
                     c.speaker_a_id = target_id
