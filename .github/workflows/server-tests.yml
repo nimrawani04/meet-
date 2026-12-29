@@ -5,12 +5,14 @@ on:
     branches:
       - main
       - research/semantic-idea-matching
+      - research/cognitive-graph
     paths:
       - "server/**"
       - ".github/workflows/server-tests.yml"
   pull_request:
     branches:
       - main
+      - research/semantic-idea-matching
     paths:
       - "server/**"
       - ".github/workflows/server-tests.yml"
