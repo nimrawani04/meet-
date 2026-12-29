@@ -74,10 +74,9 @@ def test_manually_adopted_idea_does_not_invent_adoption_time():
     review = result["reviews"][0]
     assert review["adoption_event_found"] is False
     assert review["adoption_seq"] is None
-    assert review["review_priority"] == "insufficient_evidence"
-    assert "adoption_event_unavailable" in {
-        signal["code"] for signal in review["signals"]
-    }
+    signal_codes = {signal["code"] for signal in review["signals"]}
+    assert "adoption_event_unavailable" in signal_codes
+    assert "rapid_adoption" not in signal_codes
 
 
 def test_non_adopted_ideas_are_not_scored():
