@@ -70,7 +70,15 @@ def build_decision_timeline(
         if (through_seq is None or event.seq <= through_seq)
         and (event_type is None or event.event_type == event_type)
     ]
-    events.sort(key=lambda item: (item["seq"], item["timestamp_s"], item["id"]))
+    # IDs are sequential within a meeting; compare their numeric suffix so D10
+    # never sorts before D2 when several events share the same transcript turn.
+    events.sort(
+        key=lambda item: (
+            item["seq"],
+            item["timestamp_s"],
+            int(item["id"][1:]) if item["id"].startswith("D") and item["id"][1:].isdigit() else 0,
+        )
+    )
 
     counts: dict[str, int] = {}
     for event in events:
