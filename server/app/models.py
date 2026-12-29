@@ -196,6 +196,7 @@ class DecisionEvent(BaseModel):
     id: str
     seq: int
     timestamp_s: float
+    recorded_at: str = ""
     event_type: Literal[
         "idea_proposed",
         "idea_supported",
