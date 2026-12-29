@@ -114,6 +114,24 @@ def test_timeline_filters_by_sequence_and_type_and_counts_events():
     assert proposed_only["events"][0]["event_type"] == "idea_proposed"
 
 
+def test_same_turn_events_keep_numeric_insertion_order():
+    state, _, _ = make_state()
+    for index in range(12):
+        record_decision_event(
+            state,
+            "idea_status_changed",
+            seq=0,
+            from_status=f"status-{index}",
+            to_status=f"status-{index + 1}",
+            source="manual",
+        )
+
+    timeline = build_decision_timeline(state)
+    assert [event["id"] for event in timeline["events"]] == [
+        f"D{index}" for index in range(1, 13)
+    ]
+
+
 def test_timeline_rejects_negative_sequence():
     state, _, _ = make_state()
     try:
