@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 from ..models import DecisionEvent, MeetingState
@@ -34,6 +35,7 @@ def record_decision_event(
         id=f"D{len(state.decision_events) + 1}",
         seq=seq,
         timestamp_s=timestamp_s,
+        recorded_at=datetime.now(timezone.utc).isoformat(),
         event_type=event_type,
         actor_speaker_id=actor_speaker_id,
         idea_id=idea_id,
