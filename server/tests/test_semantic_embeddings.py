@@ -102,3 +102,49 @@ def test_keyword_matching_remains_available_without_embeddings(monkeypatch):
         text="Add a backup.",
     )
     assert related is idea
+
+
+class ArrayLike:
+    """Minimal NumPy-like vector whose boolean conversion is intentionally invalid."""
+
+    ndim = 1
+
+    def __init__(self, values):
+        self.values = values
+
+    def __len__(self):
+        return len(self.values)
+
+    def __getitem__(self, index):
+        return self.values[index]
+
+    def __bool__(self):
+        raise ValueError("truth value of an array is ambiguous")
+
+
+def test_numpy_like_vector_does_not_use_boolean_conversion():
+    class ArrayEncoder:
+        def encode(self, text, **_kwargs):
+            return ArrayLike([1.0, 0.0] if text == "first idea" else [0.8, 0.6])
+
+    engine = SemanticEmbeddingEngine(model=ArrayEncoder())
+    score = engine.similarity("first idea", "second idea")
+    assert score is not None
+    assert abs(score - 0.8) < 1e-6
+
+
+def test_single_row_batch_is_flattened():
+    class BatchArray(ArrayLike):
+        ndim = 2
+
+        def __init__(self, values):
+            self.values = [values]
+
+    class BatchEncoder:
+        def encode(self, text, **_kwargs):
+            return BatchArray([1.0, 0.0] if text == "first idea" else [0.8, 0.6])
+
+    engine = SemanticEmbeddingEngine(model=BatchEncoder())
+    score = engine.similarity("first idea", "second idea")
+    assert score is not None
+    assert abs(score - 0.8) < 1e-6
