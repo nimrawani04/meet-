@@ -485,10 +485,22 @@ def build_cognitive_graph(
     }
     if through_seq < max_seq:
         for node in graph["nodes"]:
-            if node["type"] in {"idea", "conflict"}:
+            if node["type"] in {"idea", "conflict", "meeting"}:
                 node["data"]["status"] = None
                 node["data"]["status_temporal_scope"] = (
                     "Current status is not reconstructed for historical prefixes."
+                )
+            if node["type"] == "conflict":
+                node["data"]["resolution_note"] = None
+            if node["type"] == "idea":
+                node["data"]["parent_idea_id"] = node["data"].get("parent_idea_id")
+        for edge in graph["edges"]:
+            if edge["kind"] == "speaker_influence":
+                # InfluenceEdge stores an aggregate current weight rather than
+                # per-event deltas, so historical values cannot be reconstructed.
+                edge["weight"] = None
+                edge["metadata"]["weight_temporal_scope"] = (
+                    "Aggregate influence weight is current-only."
                 )
     return graph
 
@@ -512,6 +524,7 @@ def build_graph_timeline(
                 "node_count": graph["counts"]["nodes"],
                 "edge_count": graph["counts"]["edges"],
                 "nodes_added": graph["nodes"],
+                "nodes_updated": [],
                 "edges_added": graph["edges"],
                 "edges_updated": [],
             }],
