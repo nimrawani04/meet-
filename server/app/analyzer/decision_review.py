@@ -62,10 +62,12 @@ def analyze_decision_reviews(state: MeetingState) -> dict[str, Any]:
         ]
         supporting_speakers = sorted({item.speaker_id for item in support_turns})
 
+        # Current open conflicts are reported as current-state evidence. Their
+        # presence at the original adoption point cannot be reconstructed unless
+        # an event log records when the conflict was opened/resolved.
         open_conflicts = [
             conflict for conflict in state.conflicts
             if conflict.status == "open"
-            and conflict.seq <= analysis_end_seq
             and idea.id in {conflict.idea_a_id, conflict.idea_b_id}
         ]
 
@@ -83,7 +85,7 @@ def analyze_decision_reviews(state: MeetingState) -> dict[str, Any]:
                 None,
             )
             turns_to_adoption = (
-                adoption_position - proposal_position
+                max(0, adoption_position - proposal_position - 1)
                 if proposal_position is not None and adoption_position is not None
                 else None
             )
@@ -139,8 +141,9 @@ def analyze_decision_reviews(state: MeetingState) -> dict[str, Any]:
                 "code": "open_conflict",
                 "label": "Related disagreement remains open",
                 "description": (
-                    f"{len(open_conflicts)} linked conflict(s) are still marked open "
-                    "in the current meeting state."
+                    f"{len(open_conflicts)} linked conflict(s) are marked open "
+                    "in the current meeting state. This does not establish whether "
+                    "they were unresolved at the original adoption point."
                 ),
                 "evidence_seqs": conflict_seqs,
             })
