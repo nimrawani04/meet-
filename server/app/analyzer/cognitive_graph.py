@@ -21,7 +21,7 @@ def _count_by(items: list[dict[str, Any]], key: str) -> dict[str, int]:
     return dict(sorted(counts.items()))
 
 
-def build_cognitive_graph(state: MeetingState) -> dict[str, Any]:
+def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
     """Return a JSON-serializable graph of meeting entities and evidenced relations."""
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
@@ -339,4 +339,204 @@ def build_cognitive_graph(state: MeetingState) -> dict[str, Any]:
             "by_node_type": _count_by(nodes, "type"),
             "by_edge_type": _count_by(edges, "kind"),
         },
+    }
+
+
+def build_cognitive_graph(
+    state: MeetingState,
+    through_seq: int | None = None,
+) -> dict[str, Any]:
+    """Build a latest or prefix graph, preserving evidence available by a turn.
+
+    For historical prefixes, mutable idea/conflict statuses are deliberately
+    suppressed because the current schema does not retain status-change events.
+    """
+    if through_seq is None:
+        graph = _build_current_cognitive_graph(state)
+        graph["snapshot"] = {
+            "through_seq": max((item.seq for item in state.utterances), default=0),
+            "recorded_through_seq": max((item.seq for item in state.utterances), default=0),
+            "is_current": True,
+            "status_history_available": False,
+        }
+        return graph
+
+    max_seq = max((item.seq for item in state.utterances), default=0)
+    if through_seq < 1 or through_seq > max_seq:
+        raise ValueError(
+            f"through_seq must be between 1 and the latest recorded turn ({max_seq})."
+        )
+
+    prefix = state.model_copy(deep=True)
+    prefix.utterances = [item for item in prefix.utterances if item.seq <= through_seq]
+    observed_speakers = {item.speaker_id for item in prefix.utterances}
+    prefix.speakers = [
+        speaker for speaker in prefix.speakers if speaker.id in observed_speakers
+    ]
+
+    prefix.topics = [
+        topic for topic in prefix.topics if topic.start_seq <= through_seq
+    ]
+    for topic in prefix.topics:
+        topic.end_seq = min(topic.end_seq, through_seq)
+        topic.end_timestamp_s = min(
+            topic.end_timestamp_s,
+            max((item.timestamp_s + item.duration_s for item in prefix.utterances
+                 if item.topic_id == topic.id), default=topic.end_timestamp_s),
+        )
+        topic.speaker_ids = list(dict.fromkeys(
+            item.speaker_id for item in prefix.utterances if item.topic_id == topic.id
+        ))
+    valid_topic_ids = {item.id for item in prefix.topics}
+    prefix.active_topic_id = (
+        state.active_topic_id if state.active_topic_id in valid_topic_ids
+        else (prefix.topics[-1].id if prefix.topics else None)
+    )
+
+    prefix.ideas = [
+        idea for idea in prefix.ideas if idea.first_seq <= through_seq
+    ]
+    valid_idea_ids = {item.id for item in prefix.ideas}
+    observed_turns_by_idea: dict[str, list[Any]] = {}
+    for utterance in prefix.utterances:
+        for idea_id in utterance.idea_ids:
+            if idea_id in valid_idea_ids:
+                observed_turns_by_idea.setdefault(idea_id, []).append(utterance)
+
+    prefix.conflicts = [
+        item for item in prefix.conflicts if item.seq <= through_seq
+    ]
+    for idea in prefix.ideas:
+        idea.supporter_ids = [idea.originator_id] + list(dict.fromkeys(
+            item.speaker_id
+            for item in observed_turns_by_idea.get(idea.id, [])
+            if item.speaker_id != idea.originator_id
+            and any(tag in item.tags for tag in ("Agreement", "Adoption", "Builds On"))
+        ))
+        idea.refined_by_ids = list(dict.fromkeys(
+            item.speaker_id
+            for item in observed_turns_by_idea.get(idea.id, [])
+            if "Builds On" in item.tags and item.speaker_id != idea.originator_id
+        ))
+        idea.opponent_ids = list(dict.fromkeys(
+            conflict.speaker_b_id
+            for conflict in prefix.conflicts
+            if idea.id in {conflict.idea_a_id, conflict.idea_b_id}
+            and conflict.speaker_b_id != idea.originator_id
+        ))
+        if idea.parent_idea_id not in valid_idea_ids:
+            idea.parent_idea_id = None
+
+    prefix.influence_edges = [
+        edge.model_copy(update={
+            "evidence_seqs": [
+                seq for seq in edge.evidence_seqs if seq <= through_seq
+            ]
+        })
+        for edge in prefix.influence_edges
+        if any(seq <= through_seq for seq in edge.evidence_seqs)
+        and edge.source_speaker_id in observed_speakers
+        and edge.target_speaker_id in observed_speakers
+    ]
+
+    graph = _build_current_cognitive_graph(prefix)
+    graph["snapshot"] = {
+        "through_seq": through_seq,
+        "recorded_through_seq": max_seq,
+        "is_current": through_seq == max_seq,
+        "status_history_available": False,
+    }
+    if through_seq < max_seq:
+        for node in graph["nodes"]:
+            if node["type"] in {"idea", "conflict"}:
+                node["data"]["status"] = None
+                node["data"]["status_temporal_scope"] = (
+                    "Current status is not reconstructed for historical prefixes."
+                )
+    return graph
+
+
+def build_graph_timeline(
+    state: MeetingState,
+    step: int = 5,
+) -> dict[str, Any]:
+    """Return compact graph deltas at sequential turn prefixes."""
+    if step < 1:
+        raise ValueError("step must be at least 1.")
+
+    max_seq = max((item.seq for item in state.utterances), default=0)
+    if max_seq == 0:
+        graph = build_cognitive_graph(state)
+        return {
+            "meeting_id": state.id,
+            "step": step,
+            "snapshots": [{
+                "through_seq": 0,
+                "node_count": graph["counts"]["nodes"],
+                "edge_count": graph["counts"]["edges"],
+                "nodes_added": graph["nodes"],
+                "edges_added": graph["edges"],
+                "edges_updated": [],
+            }],
+        }
+
+    points = list(range(step, max_seq + 1, step))
+    if not points or points[-1] != max_seq:
+        points.append(max_seq)
+
+    previous_nodes: dict[str, dict[str, Any]] = {}
+    previous_edges: dict[tuple[str, str, str], dict[str, Any]] = {}
+    snapshots: list[dict[str, Any]] = []
+
+    for point in points:
+        graph = build_cognitive_graph(state, through_seq=point)
+        current_nodes = {item["id"]: item for item in graph["nodes"]}
+        current_edges = {
+            (item["source"], item["target"], item["kind"]): item
+            for item in graph["edges"]
+        }
+        nodes_added = [
+            item for node_id, item in current_nodes.items()
+            if node_id not in previous_nodes
+        ]
+        edges_added = [
+            item for key, item in current_edges.items()
+            if key not in previous_edges
+        ]
+        edges_updated = [
+            {
+                "source": key[0],
+                "target": key[1],
+                "kind": key[2],
+                "new_evidence_seqs": [
+                    seq for seq in edge.get("evidence_seqs", [])
+                    if seq not in previous_edges[key].get("evidence_seqs", [])
+                ],
+                "new_evidence_utterance_ids": [
+                    item for item in edge.get("evidence_utterance_ids", [])
+                    if item not in previous_edges[key].get("evidence_utterance_ids", [])
+                ],
+            }
+            for key, edge in current_edges.items()
+            if key in previous_edges and (
+                edge.get("evidence_seqs", []) != previous_edges[key].get("evidence_seqs", [])
+                or edge.get("evidence_utterance_ids", []) != previous_edges[key].get("evidence_utterance_ids", [])
+            )
+        ]
+        snapshots.append({
+            "through_seq": point,
+            "node_count": len(current_nodes),
+            "edge_count": len(current_edges),
+            "nodes_added": nodes_added,
+            "edges_added": edges_added,
+            "edges_updated": edges_updated,
+        })
+        previous_nodes = current_nodes
+        previous_edges = current_edges
+
+    return {
+        "meeting_id": state.id,
+        "step": step,
+        "snapshot_count": len(snapshots),
+        "snapshots": snapshots,
     }
