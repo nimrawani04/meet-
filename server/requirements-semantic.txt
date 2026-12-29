@@ -1,0 +1,3 @@
+# Optional semantic idea matching (downloads the configured sentence-transformer model on first use).
+# Install after the core server requirements when SEMANTIC_MATCHING_ENABLED=true.
+sentence-transformers>=3.0.0
