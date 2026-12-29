@@ -80,11 +80,21 @@ class SemanticEmbeddingEngine:
                 normalize_embeddings=True,
                 convert_to_numpy=True,
             )
+            # Sentence Transformers normally returns a NumPy vector for a
+            # single string. Never truth-test ndarray values: NumPy raises
+            # "truth value is ambiguous" for multi-element arrays.
+            dimensions = getattr(encoded, "ndim", 1)
+            if dimensions > 1:
+                if len(encoded) != 1:
+                    return None
+                encoded = encoded[0]
+            elif len(encoded) > 0 and isinstance(encoded[0], (list, tuple)):
+                # Also support lightweight list-based test doubles.
+                if len(encoded) != 1:
+                    return None
+                encoded = encoded[0]
             if hasattr(encoded, "tolist"):
                 encoded = encoded.tolist()
-            # Be tolerant of encoders that return a one-row batch for one string.
-            if encoded and isinstance(encoded[0], (list, tuple)):
-                encoded = encoded[0]
             vector = tuple(float(value) for value in encoded)
             if not vector or not all(math.isfinite(value) for value in vector):
                 return None
