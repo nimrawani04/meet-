@@ -328,6 +328,43 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
                 metadata={"influence_kind": influence.kind},
             )
 
+    latest_seq = max((item.seq for item in state.utterances), default=0)
+    speaker_seq: dict[str, list[int]] = {}
+    for utterance in state.utterances:
+        speaker_seq.setdefault(utterance.speaker_id, []).append(utterance.seq)
+
+    for node in nodes:
+        data = node["data"]
+        node_type = node["type"]
+        if node_type == "meeting":
+            temporal = {"start_seq": 1 if latest_seq else None, "end_seq": latest_seq or None}
+        elif node_type == "speaker":
+            seqs = speaker_seq.get(data["speaker_id"], [])
+            temporal = {
+                "start_seq": min(seqs) if seqs else None,
+                "end_seq": max(seqs) if seqs else None,
+            }
+        elif node_type == "topic":
+            temporal = {"start_seq": data.get("start_seq"), "end_seq": data.get("end_seq")}
+        elif node_type == "idea":
+            temporal = {"start_seq": next(
+                (item.first_seq for item in state.ideas if item.id == data["idea_id"]), None
+            ), "end_seq": None}
+        elif node_type == "utterance":
+            temporal = {"start_seq": data.get("seq"), "end_seq": data.get("seq")}
+        elif node_type == "conflict":
+            temporal = {"start_seq": data.get("seq"), "end_seq": data.get("seq")}
+        else:
+            temporal = {"start_seq": None, "end_seq": None}
+        node["temporal"] = temporal
+
+    for edge in edges:
+        seqs = edge.get("evidence_seqs", [])
+        edge["temporal"] = {
+            "start_seq": min(seqs) if seqs else None,
+            "end_seq": max(seqs) if seqs else None,
+        }
+
     return {
         "schema_version": "1.0",
         "meeting_id": state.id,
@@ -480,7 +517,7 @@ def build_graph_timeline(
             }],
         }
 
-    points = list(range(step, max_seq + 1, step))
+    points = list(range(1, max_seq + 1, step))
     if not points or points[-1] != max_seq:
         points.append(max_seq)
 
@@ -498,6 +535,10 @@ def build_graph_timeline(
         nodes_added = [
             item for node_id, item in current_nodes.items()
             if node_id not in previous_nodes
+        ]
+        nodes_updated = [
+            item for node_id, item in current_nodes.items()
+            if node_id in previous_nodes and item != previous_nodes[node_id]
         ]
         edges_added = [
             item for key, item in current_edges.items()
@@ -528,6 +569,7 @@ def build_graph_timeline(
             "node_count": len(current_nodes),
             "edge_count": len(current_edges),
             "nodes_added": nodes_added,
+            "nodes_updated": nodes_updated,
             "edges_added": edges_added,
             "edges_updated": edges_updated,
         })
