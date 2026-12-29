@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from .config import settings
 from .analyzer.cognitive_graph import build_cognitive_graph, build_graph_timeline
 from .analyzer.decision_review import analyze_decision_reviews
+from .analyzer.decision_events import build_decision_timeline
 from .engine import MeetingEngine
 from .models import (
     AddTurnRequest,
@@ -148,6 +149,61 @@ def list_meetings():
 @app.get("/api/meeting")
 def get_active_meeting():
     return {"meeting": engine.active_state.model_dump(), "system": engine.get_system_status()}
+
+
+@app.get("/api/meeting/decision-timeline")
+def get_active_decision_timeline(
+    through_seq: int | None = Query(default=None, ge=0),
+    event_type: str | None = Query(default=None),
+):
+    """Return recorded decision events for the active meeting."""
+    return _decision_timeline_response(engine.active_state, through_seq, event_type)
+
+
+@app.get("/api/meetings/{meeting_id}/decision-timeline")
+def get_meeting_decision_timeline(
+    meeting_id: str,
+    through_seq: int | None = Query(default=None, ge=0),
+    event_type: str | None = Query(default=None),
+):
+    """Return events for a stored meeting without activating it."""
+    state = engine.db.get_meeting(meeting_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    return _decision_timeline_response(state, through_seq, event_type)
+
+
+def _decision_timeline_response(
+    state,
+    through_seq: int | None,
+    event_type: str | None,
+):
+    allowed_types = {
+        "idea_proposed",
+        "idea_supported",
+        "idea_refined",
+        "idea_adopted",
+        "idea_compromised",
+        "idea_status_changed",
+        "conflict_detected",
+        "conflict_status_changed",
+    }
+    if event_type is not None and event_type not in allowed_types:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Unsupported decision event type.",
+                "allowed": sorted(allowed_types),
+            },
+        )
+    try:
+        return build_decision_timeline(
+            state,
+            through_seq=through_seq,
+            event_type=event_type,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/meeting/graph")

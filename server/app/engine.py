@@ -12,6 +12,7 @@ from fastapi import WebSocket
 
 from .analyzer.llm import gemini_analyzer
 from .analyzer.rules import analyze_and_append_turn, recompute_analytics
+from .analyzer.decision_events import record_decision_event
 from .asr.transcriber import transcriber
 from .auth import AuthStore
 from .db import MeetingDB
@@ -217,11 +218,27 @@ class MeetingEngine:
             conflict = next((c for c in self.active_state.conflicts if c.id == conflict_id), None)
             if not conflict:
                 return None
+            previous_status = conflict.status
             conflict.status = req.status
             if req.resolution_note:
                 conflict.resolution_note = req.resolution_note
             if req.resolved_by_speaker_id:
                 conflict.resolved_by_speaker_id = req.resolved_by_speaker_id
+            if previous_status != conflict.status:
+                record_decision_event(
+                    self.active_state,
+                    "conflict_status_changed",
+                    seq=len(self.active_state.utterances),
+                    actor_speaker_id=req.resolved_by_speaker_id,
+                    conflict_id=conflict.id,
+                    from_status=previous_status,
+                    to_status=conflict.status,
+                    source="manual",
+                    details={
+                        "title": conflict.title,
+                        "resolution_note": req.resolution_note,
+                    },
+                )
             recompute_analytics(self.active_state)
             self.db.save_meeting(self.active_state)
         await self.broadcast("meeting.snapshot", self.active_state.model_dump())
@@ -232,9 +249,29 @@ class MeetingEngine:
             idea = next((i for i in self.active_state.ideas if i.id == idea_id), None)
             if not idea:
                 return None
+            previous_status = idea.status
             idea.status = req.status
             if req.outcome_note:
                 idea.outcome_note = req.outcome_note
+            if previous_status != idea.status:
+                event_type = (
+                    "idea_adopted" if idea.status == "adopted"
+                    else "idea_compromised" if idea.status == "compromise"
+                    else "idea_status_changed"
+                )
+                record_decision_event(
+                    self.active_state,
+                    event_type,
+                    seq=len(self.active_state.utterances),
+                    idea_id=idea.id,
+                    from_status=previous_status,
+                    to_status=idea.status,
+                    source="manual",
+                    details={
+                        "title": idea.title,
+                        "outcome_note": req.outcome_note,
+                    },
+                )
             recompute_analytics(self.active_state)
             self.db.save_meeting(self.active_state)
         await self.broadcast("meeting.snapshot", self.active_state.model_dump())
@@ -279,6 +316,12 @@ class MeetingEngine:
                 idea.supporter_ids = list(dict.fromkeys(target_id if x == source_id else x for x in idea.supporter_ids))
                 idea.opponent_ids = list(dict.fromkeys(target_id if x == source_id else x for x in idea.opponent_ids))
                 idea.refined_by_ids = list(dict.fromkeys(target_id if x == source_id else x for x in idea.refined_by_ids))
+
+            # Keep ledger references consistent with the merged speaker identity.
+            # actor_speaker_name remains the immutable name captured at event time.
+            for decision_event in self.active_state.decision_events:
+                if decision_event.actor_speaker_id == source_id:
+                    decision_event.actor_speaker_id = target_id
 
             for c in self.active_state.conflicts:
                 if c.speaker_a_id == source_id:

@@ -7,6 +7,7 @@ on:
       - research/semantic-idea-matching
       - research/cognitive-graph
       - research/deliberation-timeline
+      - research/decision-provenance-ledger
     paths:
       - "server/**"
       - ".github/workflows/server-tests.yml"
@@ -14,6 +15,7 @@ on:
     branches:
       - main
       - research/semantic-idea-matching
+      - research/decision-provenance-ledger
     paths:
       - "server/**"
       - ".github/workflows/server-tests.yml"
