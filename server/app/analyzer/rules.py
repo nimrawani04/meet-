@@ -12,8 +12,11 @@ Analyzes every turn to detect:
 
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter, defaultdict
+
+from .embeddings import semantic_similarity
 
 from ..models import (
     Conflict,
@@ -266,24 +269,57 @@ def _find_referenced_speaker(text: str, state: MeetingState, exclude_id: str) ->
     return None
 
 
+def _semantic_match_settings() -> tuple[float, float]:
+    """Read semantic threshold/weight defensively; keyword matching is always safe."""
+    try:
+        threshold = float(os.getenv("SEMANTIC_SIMILARITY_THRESHOLD", "0.58"))
+    except (TypeError, ValueError):
+        threshold = 0.58
+    try:
+        weight = float(os.getenv("SEMANTIC_SIMILARITY_WEIGHT", "0.75"))
+    except (TypeError, ValueError):
+        weight = 0.75
+    return max(-1.0, min(1.0, threshold)), max(0.0, weight)
+
+
 def _find_related_idea(
     kws: list[str],
     state: MeetingState,
     topic_id: str,
     exclude_speaker_id: str | None = None,
+    text: str | None = None,
 ) -> Idea | None:
+    """Find a prior idea using lexical overlap plus optional semantic similarity.
+
+    Semantic matching is additive and feature-flagged. If embeddings are disabled
+    or unavailable, this retains the original keyword/topic/recency behaviour.
+    """
     kw_set = set(kws)
     best: Idea | None = None
     best_score = 0.0
+    semantic_threshold, semantic_weight = _semantic_match_settings()
     for idea in reversed(state.ideas):
         if exclude_speaker_id and idea.originator_id == exclude_speaker_id:
             continue
         idea_kws = set(idea.keywords)
         overlap = len(kw_set & idea_kws)
+        semantic_score = (
+            semantic_similarity(text, idea.summary)
+            if text and idea.summary
+            else None
+        )
+        semantic_match = (
+            semantic_score is not None and semantic_score >= semantic_threshold
+        )
+        semantic_bonus = (
+            max(0.0, semantic_score) * semantic_weight
+            if semantic_match and semantic_score is not None
+            else 0.0
+        )
         same_topic_bonus = 0.6 if idea.topic_id == topic_id else 0.0
         recency_bonus = 0.3 / (1 + max(0, (len(state.utterances) - idea.first_seq)) * 0.2)
-        score = overlap + same_topic_bonus + recency_bonus
-        if overlap >= 1 and score > best_score:
+        score = overlap + same_topic_bonus + recency_bonus + semantic_bonus
+        if (overlap >= 1 or semantic_match) and score > best_score:
             best_score = score
             best = idea
     return best
@@ -409,7 +445,9 @@ def analyze_and_append_turn(
     )
 
     referenced_speaker = _find_referenced_speaker(text, state, exclude_id=speaker.id)
-    related_idea = _find_related_idea(kws, state, current_topic.id, exclude_speaker_id=speaker.id)
+    related_idea = _find_related_idea(
+        kws, state, current_topic.id, exclude_speaker_id=speaker.id, text=text
+    )
     is_proposal = _has_any(tl, PROPOSAL_CUES)
     is_agree = _has_any(tl, AGREE_CUES)
     is_adopt = _has_any(tl, ADOPT_CUES)
