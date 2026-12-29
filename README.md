@@ -134,6 +134,18 @@ The graph represents meeting, speaker, topic, utterance, idea, and conflict node
 **Historical-data limitation:** the current application stores the latest idea and conflict status, but not a complete status-change event log. Historical graph prefixes therefore suppress mutable idea/conflict status rather than pretending to reconstruct it. The timeline reconstructs observed entities and evidence, not every past database state.
 
 **Decision-review limitation:** review cues are transparent heuristics for human inspection, not a probability or proof of premature consensus, coercion, participant intent, or decision quality. Missing disagreement in a transcript is not proof of agreement. Validate the cues on manually annotated meetings before research claims.
+## Decision Provenance Timeline API
+
+Synnoia records decision-relevant changes in an append-only event ledger stored with each meeting.
+
+- `GET /api/meeting/decision-timeline` — event history for the active meeting.
+- `GET /api/meetings/{meeting_id}/decision-timeline` — event history for a stored meeting without activating it.
+- Optional `through_seq` limits events to a transcript turn; optional `event_type` filters by event category.
+
+Events cover idea proposals, support, refinements, adoption/compromise, detected conflicts, and manual idea/conflict status changes. Each record includes its event ID, transcript sequence, audio-relative time, wall-clock recording time, source (analyzer or manual), and relevant speaker/idea/conflict references. Analyzer events link to the utterance that produced them. Manual changes are timestamped after the latest transcript turn and are not falsely linked to a spoken utterance. Speaker names are snapshotted when the event is recorded.
+
+The ledger is introduced prospectively. Older meeting records remain loadable, but the API does not invent missing historical events from current statuses; it reports when no decision history is available.
+
 ## Key API Endpoints
 
 - `GET /api/health` — System, ASR & LLM readiness status
