@@ -57,7 +57,7 @@ def test_decision_events_appear_as_provenance_graph_nodes_and_edges():
     )
     state.decision_events.append(
         DecisionEvent(
-            id="D1",
+            id="TEST-EVENT-IDEA-PROPOSED",
             seq=utterance.seq,
             timestamp_s=utterance.timestamp_s,
             recorded_at="2026-12-30T05:00:00+00:00",
@@ -77,7 +77,7 @@ def test_decision_events_appear_as_provenance_graph_nodes_and_edges():
     graph = build_cognitive_graph(state)
     event_node = next(
         node for node in graph["nodes"]
-        if node["id"] == "decision_event:D1"
+        if node["id"] == "decision_event:TEST-EVENT-IDEA-PROPOSED"
     )
     assert event_node["type"] == "decision_event"
     assert event_node["data"]["event_type"] == "idea_proposed"
@@ -89,8 +89,8 @@ def test_decision_events_appear_as_provenance_graph_nodes_and_edges():
 
     event_edges = [
         edge for edge in graph["edges"]
-        if edge["source"] == "decision_event:D1"
-        or edge["target"] == "decision_event:D1"
+        if edge["source"] == "decision_event:TEST-EVENT-IDEA-PROPOSED"
+        or edge["target"] == "decision_event:TEST-EVENT-IDEA-PROPOSED"
     ]
     edge_kinds = {edge["kind"] for edge in event_edges}
     assert {
@@ -201,6 +201,8 @@ def test_manual_conflict_event_links_conflict_without_fake_transcript_edge():
     assert "affects_conflict" in edge_kinds
     assert "performed_decision_event" in edge_kinds
     assert "grounded_in" not in edge_kinds
+    assert all(not edge["evidence_seqs"] for edge in event_edges)
+    assert all(not edge["evidence_utterance_ids"] for edge in event_edges)
 
 
 def test_conflict_between_two_ideas_creates_contradiction_edge():
