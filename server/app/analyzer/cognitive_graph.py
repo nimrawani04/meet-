@@ -401,8 +401,9 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
                 f"conflict:{decision_event.conflict_id}",
                 "affects_conflict",
                 "Affects conflict",
-                seq=decision_event.seq,
-                utterance_id=decision_event.utterance_id,
+                seq=evidence_seq,
+                utterance_id=decision_event.utterance_id if evidence_seq is not None else None,
+                metadata=event_metadata,
             )
         if evidence_seq is not None and decision_event.utterance_id in utterances:
             add_edge(
