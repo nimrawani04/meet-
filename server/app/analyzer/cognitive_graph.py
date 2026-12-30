@@ -323,6 +323,17 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
     }
     for decision_event in state.decision_events:
         event_node = f"decision_event:{decision_event.id}"
+        # Only analyzer events with an utterance link carry transcript evidence.
+        # Manual edits retain temporal sequence on the node, not on evidence edges.
+        evidence_seq = (
+            decision_event.seq
+            if decision_event.source == "analyzer" and decision_event.utterance_id
+            else None
+        )
+        event_metadata = {
+            "event_seq": decision_event.seq,
+            "event_source": decision_event.source,
+        }
         label = event_labels.get(
             decision_event.event_type,
             decision_event.event_type.replace("_", " ").title(),
@@ -353,7 +364,7 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
             event_node,
             "recorded_decision_event",
             "Recorded decision event",
-            seq=decision_event.seq,
+            seq=evidence_seq,
             utterance_id=decision_event.utterance_id,
         )
         if decision_event.actor_speaker_id in speakers:
@@ -364,7 +375,10 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
                 "Actor",
                 seq=decision_event.seq,
                 utterance_id=decision_event.utterance_id,
-                metadata={"actor_name_snapshot": decision_event.actor_speaker_name},
+                metadata={
+                    **event_metadata,
+                    "actor_name_snapshot": decision_event.actor_speaker_name,
+                },
             )
         if decision_event.idea_id in ideas:
             add_edge(
