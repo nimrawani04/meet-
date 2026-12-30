@@ -150,6 +150,59 @@ def test_historical_graph_excludes_decision_events_after_prefix():
     assert graph["snapshot"]["decision_event_history_available"] is True
 
 
+def test_manual_conflict_event_links_conflict_without_fake_transcript_edge():
+    from app.models import DecisionEvent
+
+    state = build_demo_meeting()
+    conflict = state.conflicts[0]
+    actor_id = conflict.speaker_b_id
+    actor_name = next(
+        speaker.name for speaker in state.speakers
+        if speaker.id == actor_id
+    )
+    state.decision_events.append(
+        DecisionEvent(
+            id="D-manual",
+            seq=conflict.seq,
+            timestamp_s=(
+                next(
+                    item.timestamp_s + item.duration_s
+                    for item in state.utterances
+                    if item.seq == conflict.seq
+                )
+            ),
+            event_type="conflict_status_changed",
+            actor_speaker_id=actor_id,
+            actor_speaker_name=actor_name,
+            conflict_id=conflict.id,
+            from_status="open",
+            to_status="resolved",
+            source="manual",
+            details={"resolution_note": "The group agreed on a mitigation."},
+        )
+    )
+
+    graph = build_cognitive_graph(state)
+    event_node = next(
+        node for node in graph["nodes"]
+        if node["id"] == "decision_event:D-manual"
+    )
+    assert event_node["data"]["source"] == "manual"
+    assert event_node["data"]["utterance_id"] is None
+    assert event_node["data"]["from_status"] == "open"
+    assert event_node["data"]["to_status"] == "resolved"
+
+    event_edges = [
+        edge for edge in graph["edges"]
+        if edge["source"] == "decision_event:D-manual"
+        or edge["target"] == "decision_event:D-manual"
+    ]
+    edge_kinds = {edge["kind"] for edge in event_edges}
+    assert "affects_conflict" in edge_kinds
+    assert "performed_decision_event" in edge_kinds
+    assert "grounded_in" not in edge_kinds
+
+
 def test_conflict_between_two_ideas_creates_contradiction_edge():
     state = build_demo_meeting()
     conflict = next(
