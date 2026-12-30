@@ -9,6 +9,7 @@ on:
       - research/deliberation-timeline
       - research/decision-provenance-ledger
       - research/decision-event-graph
+      - research/decision-path-analytics
     paths:
       - "server/**"
       - ".github/workflows/server-tests.yml"
