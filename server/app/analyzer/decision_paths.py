@@ -70,20 +70,30 @@ def _path_for_idea(
         if event.event_type in _DECISION_EVENT_TYPES
     ]
 
-    terminal_events = [
+    status_events = [
         event for event in decision_events
-        if (
-            (event.to_status or "").lower() in _TERMINAL_STATUSES
-            or event.event_type in {"idea_adopted", "idea_compromised"}
-        )
+        if event.to_status is not None
+        or event.event_type in {"idea_adopted", "idea_compromised"}
     ]
-    terminal_event = terminal_events[-1] if terminal_events else None
+    latest_status_event = status_events[-1] if status_events else None
+    latest_status = (
+        (latest_status_event.to_status or "").lower()
+        if latest_status_event is not None
+        else None
+    )
     outcome = None
-    if terminal_event is not None:
-        outcome = (terminal_event.to_status or "").lower() or {
-            "idea_adopted": "adopted",
-            "idea_compromised": "compromise",
-        }.get(terminal_event.event_type, "status_changed")
+    outcome_event = None
+    if latest_status_event is not None:
+        if latest_status in _TERMINAL_STATUSES:
+            outcome = latest_status
+            outcome_event = latest_status_event
+        elif latest_status is None:
+            outcome = {
+                "idea_adopted": "adopted",
+                "idea_compromised": "compromise",
+            }.get(latest_status_event.event_type)
+            if outcome is not None:
+                outcome_event = latest_status_event
 
     related_conflicts = [
         conflict for conflict in state.conflicts
@@ -125,20 +135,20 @@ def _path_for_idea(
     turn_latency = None
     if (
         proposal_event is not None
-        and terminal_event is not None
-        and terminal_event.seq >= proposal_event.seq
-        and terminal_event.timestamp_s >= proposal_event.timestamp_s
+        and outcome_event is not None
+        and outcome_event.seq >= proposal_event.seq
+        and outcome_event.timestamp_s >= proposal_event.timestamp_s
     ):
         latency_seconds = round(
-            terminal_event.timestamp_s - proposal_event.timestamp_s,
+            outcome_event.timestamp_s - proposal_event.timestamp_s,
             3,
         )
-        turn_latency = terminal_event.seq - proposal_event.seq
+        turn_latency = outcome_event.seq - proposal_event.seq
 
     event_type_counts = Counter(event.event_type for event in idea_events)
     recorded_status = (
-        terminal_event.to_status
-        if terminal_event is not None and terminal_event.to_status
+        outcome_event.to_status
+        if outcome_event is not None and outcome_event.to_status
         else outcome
     )
 
@@ -152,8 +162,20 @@ def _path_for_idea(
         "proposal_timestamp_s": proposal_event.timestamp_s if proposal_event else None,
         "outcome": outcome,
         "recorded_final_status": recorded_status,
-        "outcome_event_id": terminal_event.id if terminal_event else None,
-        "outcome_seq": terminal_event.seq if terminal_event else None,
+        "outcome_event_id": outcome_event.id if outcome_event else None,
+        "outcome_seq": outcome_event.seq if outcome_event else None,
+        "status_transitions": [
+            {
+                "event_id": event.id,
+                "seq": event.seq,
+                "from_status": event.from_status,
+                "to_status": event.to_status,
+                "event_type": event.event_type,
+                "source": event.source,
+                "actor_speaker_id": event.actor_speaker_id,
+            }
+            for event in status_events
+        ],
         "decision_latency_seconds": latency_seconds,
         "decision_latency_turns": turn_latency,
         "support_event_count": len(support_events),
@@ -176,7 +198,7 @@ def _path_for_idea(
         "event_count": len(idea_events),
         "event_counts_by_type": dict(sorted(event_type_counts.items())),
         "has_recorded_proposal_event": proposal_event is not None,
-        "has_recorded_outcome_event": terminal_event is not None,
+        "has_recorded_outcome_event": outcome_event is not None,
         "events": [_event_payload(event) for event in idea_events],
         "conflict_events": [_event_payload(event) for event in conflict_events],
         "history_note": (
@@ -214,6 +236,11 @@ def build_decision_paths(
         for utterance in state.utterances
         if through_seq is None or utterance.seq <= through_seq
     }
+    observed_participant_ids.update(
+        event.actor_speaker_id
+        for event in events
+        if event.actor_speaker_id
+    )
     conflicts = [
         conflict for conflict in state.conflicts
         if through_seq is None or conflict.seq <= through_seq
