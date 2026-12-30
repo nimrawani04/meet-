@@ -309,6 +309,94 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
                     utterance_id=utterance_id,
                 )
 
+    # Decision events are first-class graph entities. Their relationships point
+    # back to the exact actor, idea/conflict, and utterance captured by the ledger.
+    event_labels = {
+        "idea_proposed": "Idea proposed",
+        "idea_supported": "Idea supported",
+        "idea_refined": "Idea refined",
+        "idea_adopted": "Idea adopted",
+        "idea_compromised": "Idea compromised",
+        "idea_status_changed": "Idea status changed",
+        "conflict_detected": "Conflict detected",
+        "conflict_status_changed": "Conflict status changed",
+    }
+    for decision_event in state.decision_events:
+        event_node = f"decision_event:{decision_event.id}"
+        label = event_labels.get(
+            decision_event.event_type,
+            decision_event.event_type.replace("_", " ").title(),
+        )
+        add_node(
+            event_node,
+            "decision_event",
+            label,
+            {
+                "decision_event_id": decision_event.id,
+                "event_type": decision_event.event_type,
+                "seq": decision_event.seq,
+                "timestamp_s": decision_event.timestamp_s,
+                "recorded_at": decision_event.recorded_at,
+                "source": decision_event.source,
+                "actor_speaker_id": decision_event.actor_speaker_id,
+                "actor_speaker_name": decision_event.actor_speaker_name,
+                "idea_id": decision_event.idea_id,
+                "conflict_id": decision_event.conflict_id,
+                "utterance_id": decision_event.utterance_id,
+                "from_status": decision_event.from_status,
+                "to_status": decision_event.to_status,
+                "details": dict(decision_event.details),
+            },
+        )
+        add_edge(
+            meeting_node,
+            event_node,
+            "recorded_decision_event",
+            "Recorded decision event",
+            seq=decision_event.seq,
+            utterance_id=decision_event.utterance_id,
+        )
+        if decision_event.actor_speaker_id in speakers:
+            add_edge(
+                f"speaker:{decision_event.actor_speaker_id}",
+                event_node,
+                "performed_decision_event",
+                "Actor",
+                seq=decision_event.seq,
+                utterance_id=decision_event.utterance_id,
+                metadata={"actor_name_snapshot": decision_event.actor_speaker_name},
+            )
+        if decision_event.idea_id in ideas:
+            add_edge(
+                event_node,
+                f"idea:{decision_event.idea_id}",
+                "affects_idea",
+                "Affects idea",
+                seq=decision_event.seq,
+                utterance_id=decision_event.utterance_id,
+            )
+        if decision_event.conflict_id in {
+            item.id for item in state.conflicts
+        }:
+            add_edge(
+                event_node,
+                f"conflict:{decision_event.conflict_id}",
+                "affects_conflict",
+                "Affects conflict",
+                seq=decision_event.seq,
+                utterance_id=decision_event.utterance_id,
+            )
+        if decision_event.utterance_id in utterances:
+            add_edge(
+                event_node,
+                f"utterance:{decision_event.utterance_id}",
+                "grounded_in",
+                "Transcript evidence",
+                seq=decision_event.seq,
+                utterance_id=decision_event.utterance_id,
+                metadata={"source": decision_event.source},
+            )
+
     for influence in state.influence_edges:
         if (
             influence.source_speaker_id not in speakers
@@ -354,6 +442,8 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
             temporal = {"start_seq": data.get("seq"), "end_seq": data.get("seq")}
         elif node_type == "conflict":
             temporal = {"start_seq": data.get("seq"), "end_seq": data.get("seq")}
+        elif node_type == "decision_event":
+            temporal = {"start_seq": data.get("seq"), "end_seq": data.get("seq")}
         else:
             temporal = {"start_seq": None, "end_seq": None}
         node["temporal"] = temporal
@@ -395,6 +485,7 @@ def build_cognitive_graph(
             "recorded_through_seq": max((item.seq for item in state.utterances), default=0),
             "is_current": True,
             "status_history_available": False,
+            "decision_event_history_available": bool(state.decision_events),
         }
         return graph
 
@@ -443,6 +534,11 @@ def build_cognitive_graph(
     prefix.conflicts = [
         item for item in prefix.conflicts if item.seq <= through_seq
     ]
+    # Decision history is filtered using the event's recorded transcript sequence.
+    # Manual changes share the latest sequence but remain marked as manual in data.
+    prefix.decision_events = [
+        item for item in prefix.decision_events if item.seq <= through_seq
+    ]
     for idea in prefix.ideas:
         idea.supporter_ids = [idea.originator_id] + list(dict.fromkeys(
             item.speaker_id
@@ -482,6 +578,7 @@ def build_cognitive_graph(
         "recorded_through_seq": max_seq,
         "is_current": through_seq == max_seq,
         "status_history_available": False,
+        "decision_event_history_available": bool(prefix.decision_events),
     }
     if through_seq < max_seq:
         for node in graph["nodes"]:

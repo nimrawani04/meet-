@@ -8,6 +8,7 @@ on:
       - research/cognitive-graph
       - research/deliberation-timeline
       - research/decision-provenance-ledger
+      - research/decision-event-graph
     paths:
       - "server/**"
       - ".github/workflows/server-tests.yml"
