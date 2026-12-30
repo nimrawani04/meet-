@@ -327,7 +327,8 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
         # Manual edits retain temporal sequence on the node, not on evidence edges.
         evidence_seq = (
             decision_event.seq
-            if decision_event.source == "analyzer" and decision_event.utterance_id
+            if decision_event.source == "analyzer"
+            and decision_event.utterance_id in utterances
             else None
         )
         event_metadata = {
@@ -365,7 +366,8 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
             "recorded_decision_event",
             "Recorded decision event",
             seq=evidence_seq,
-            utterance_id=decision_event.utterance_id,
+            utterance_id=decision_event.utterance_id if evidence_seq is not None else None,
+            metadata=event_metadata,
         )
         if decision_event.actor_speaker_id in speakers:
             add_edge(
@@ -373,8 +375,8 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
                 event_node,
                 "performed_decision_event",
                 "Actor",
-                seq=decision_event.seq,
-                utterance_id=decision_event.utterance_id,
+                seq=evidence_seq,
+                utterance_id=decision_event.utterance_id if evidence_seq is not None else None,
                 metadata={
                     **event_metadata,
                     "actor_name_snapshot": decision_event.actor_speaker_name,
@@ -386,8 +388,9 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
                 f"idea:{decision_event.idea_id}",
                 "affects_idea",
                 "Affects idea",
-                seq=decision_event.seq,
-                utterance_id=decision_event.utterance_id,
+                seq=evidence_seq,
+                utterance_id=decision_event.utterance_id if evidence_seq is not None else None,
+                metadata=event_metadata,
             )
         if decision_event.conflict_id in {
             item.id for item in state.conflicts
@@ -397,8 +400,9 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
                 f"conflict:{decision_event.conflict_id}",
                 "affects_conflict",
                 "Affects conflict",
-                seq=decision_event.seq,
-                utterance_id=decision_event.utterance_id,
+                seq=evidence_seq,
+                utterance_id=decision_event.utterance_id if evidence_seq is not None else None,
+                metadata=event_metadata,
             )
         if decision_event.utterance_id in utterances:
             add_edge(
