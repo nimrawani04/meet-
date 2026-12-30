@@ -46,7 +46,7 @@ def _path_for_idea(
     idea: Idea,
     state: MeetingState,
     events: list[DecisionEvent],
-    participant_count: int,
+    participant_ids: set[str],
 ) -> dict[str, Any]:
     idea_events = sorted(
         [event for event in events if event.idea_id == idea.id],
@@ -83,6 +83,7 @@ def _path_for_idea(
     )
     outcome = None
     outcome_event = None
+    reopened_after_terminal = False
     if latest_status_event is not None:
         if latest_status in _TERMINAL_STATUSES:
             outcome = latest_status
@@ -94,6 +95,14 @@ def _path_for_idea(
             }.get(latest_status_event.event_type)
             if outcome is not None:
                 outcome_event = latest_status_event
+
+    terminal_seen = False
+    for event in status_events:
+        status = (event.to_status or "").lower()
+        if status in _TERMINAL_STATUSES:
+            terminal_seen = True
+        elif terminal_seen and status:
+            reopened_after_terminal = True
 
     related_conflicts = [
         conflict for conflict in state.conflicts
@@ -112,19 +121,19 @@ def _path_for_idea(
     supporter_ids = sorted({
         event.actor_speaker_id
         for event in support_events
-        if event.actor_speaker_id
+        if event.actor_speaker_id in participant_ids
     })
     refiner_ids = sorted({
         event.actor_speaker_id
         for event in refinement_events
-        if event.actor_speaker_id
+        if event.actor_speaker_id in participant_ids
     })
     engaged_ids = sorted({
         event.actor_speaker_id
-        for event in idea_events
-        if event.actor_speaker_id
+        for event in idea_events + conflict_events
+        if event.actor_speaker_id in participant_ids
         and event.event_type in (
-            {"idea_proposed"}
+            {"idea_proposed", "conflict_detected", "conflict_status_changed"}
             | _SUPPORT_EVENT_TYPES
             | _REFINEMENT_EVENT_TYPES
             | _DECISION_EVENT_TYPES
@@ -164,6 +173,7 @@ def _path_for_idea(
         "recorded_final_status": recorded_status,
         "outcome_event_id": outcome_event.id if outcome_event else None,
         "outcome_seq": outcome_event.seq if outcome_event else None,
+        "reopened_after_terminal": reopened_after_terminal,
         "status_transitions": [
             {
                 "event_id": event.id,
@@ -236,10 +246,11 @@ def build_decision_paths(
         for utterance in state.utterances
         if through_seq is None or utterance.seq <= through_seq
     }
+    valid_speaker_ids = {speaker.id for speaker in state.speakers}
     observed_participant_ids.update(
         event.actor_speaker_id
         for event in events
-        if event.actor_speaker_id
+        if event.actor_speaker_id in valid_speaker_ids
     )
     conflicts = [
         conflict for conflict in state.conflicts
@@ -251,7 +262,7 @@ def build_decision_paths(
     )
 
     paths = [
-        _path_for_idea(idea, scoped_state, events, len(observed_participant_ids))
+        _path_for_idea(idea, scoped_state, events, observed_participant_ids)
         for idea in sorted(ideas, key=lambda item: (item.first_seq, item.id))
     ]
 
