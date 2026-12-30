@@ -203,8 +203,6 @@ def test_manual_conflict_event_links_conflict_without_fake_transcript_edge():
     assert "grounded_in" not in edge_kinds
     assert all(not edge["evidence_seqs"] for edge in event_edges)
     assert all(not edge["evidence_utterance_ids"] for edge in event_edges)
-    assert all(not edge["evidence_seqs"] for edge in event_edges)
-    assert all(not edge["evidence_utterance_ids"] for edge in event_edges)
 
 
 def test_conflict_between_two_ideas_creates_contradiction_edge():
