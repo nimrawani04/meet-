@@ -114,7 +114,8 @@ def _path_for_idea(
         for event in idea_events
         if event.actor_speaker_id
         and event.event_type in (
-            _SUPPORT_EVENT_TYPES
+            {"idea_proposed"}
+            | _SUPPORT_EVENT_TYPES
             | _REFINEMENT_EVENT_TYPES
             | _DECISION_EVENT_TYPES
         )
@@ -122,12 +123,17 @@ def _path_for_idea(
 
     latency_seconds = None
     turn_latency = None
-    if proposal_event is not None and terminal_event is not None:
+    if (
+        proposal_event is not None
+        and terminal_event is not None
+        and terminal_event.seq >= proposal_event.seq
+        and terminal_event.timestamp_s >= proposal_event.timestamp_s
+    ):
         latency_seconds = round(
-            max(0.0, terminal_event.timestamp_s - proposal_event.timestamp_s),
+            terminal_event.timestamp_s - proposal_event.timestamp_s,
             3,
         )
-        turn_latency = max(0, terminal_event.seq - proposal_event.seq)
+        turn_latency = terminal_event.seq - proposal_event.seq
 
     event_type_counts = Counter(event.event_type for event in idea_events)
     recorded_status = (
@@ -203,6 +209,11 @@ def build_decision_paths(
         idea for idea in state.ideas
         if through_seq is None or idea.first_seq <= through_seq
     ]
+    observed_participant_ids = {
+        utterance.speaker_id
+        for utterance in state.utterances
+        if through_seq is None or utterance.seq <= through_seq
+    }
     conflicts = [
         conflict for conflict in state.conflicts
         if through_seq is None or conflict.seq <= through_seq
@@ -213,7 +224,7 @@ def build_decision_paths(
     )
 
     paths = [
-        _path_for_idea(idea, scoped_state, events, len(state.speakers))
+        _path_for_idea(idea, scoped_state, events, len(observed_participant_ids))
         for idea in sorted(ideas, key=lambda item: (item.first_seq, item.id))
     ]
 
@@ -251,7 +262,9 @@ def build_decision_paths(
             "idea_count": len(paths),
             "ideas_with_proposal_event": proposal_count,
             "ideas_without_proposal_event": len(paths) - proposal_count,
-            "ideas_with_recorded_outcome": len(decided_paths),
+            "ideas_with_recorded_outcome": sum(
+                path["outcome"] is not None for path in paths
+            ),
             "outcomes": dict(sorted(outcome_counts.items())),
             "decision_events": len(events),
             "decision_events_by_type": dict(sorted(event_counts.items())),
