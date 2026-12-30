@@ -47,6 +47,109 @@ def test_cognitive_graph_omits_dangling_relationships():
     assert all(edge["source"] in node_ids and edge["target"] in node_ids for edge in graph["edges"])
 
 
+def test_decision_events_appear_as_provenance_graph_nodes_and_edges():
+    from app.models import DecisionEvent
+
+    state = build_demo_meeting()
+    idea = state.ideas[0]
+    utterance = next(
+        item for item in state.utterances if item.seq == idea.first_seq
+    )
+    state.decision_events.append(
+        DecisionEvent(
+            id="D1",
+            seq=utterance.seq,
+            timestamp_s=utterance.timestamp_s,
+            recorded_at="2026-12-30T05:00:00+00:00",
+            event_type="idea_proposed",
+            actor_speaker_id=idea.originator_id,
+            actor_speaker_name=next(
+                speaker.name for speaker in state.speakers
+                if speaker.id == idea.originator_id
+            ),
+            idea_id=idea.id,
+            utterance_id=utterance.id,
+            source="analyzer",
+            details={"idea_title": idea.title},
+        )
+    )
+
+    graph = build_cognitive_graph(state)
+    event_node = next(
+        node for node in graph["nodes"]
+        if node["id"] == "decision_event:D1"
+    )
+    assert event_node["type"] == "decision_event"
+    assert event_node["data"]["event_type"] == "idea_proposed"
+    assert event_node["data"]["source"] == "analyzer"
+    assert event_node["temporal"] == {
+        "start_seq": utterance.seq,
+        "end_seq": utterance.seq,
+    }
+
+    event_edges = [
+        edge for edge in graph["edges"]
+        if edge["source"] == "decision_event:D1"
+        or edge["target"] == "decision_event:D1"
+    ]
+    edge_kinds = {edge["kind"] for edge in event_edges}
+    assert {
+        "recorded_decision_event",
+        "performed_decision_event",
+        "affects_idea",
+        "grounded_in",
+    } <= edge_kinds
+    assert all(
+        edge["source"] in {node["id"] for node in graph["nodes"]}
+        and edge["target"] in {node["id"] for node in graph["nodes"]}
+        for edge in graph["edges"]
+    )
+
+
+def test_historical_graph_excludes_decision_events_after_prefix():
+    from app.models import DecisionEvent
+
+    state = build_demo_meeting()
+    first_idea = state.ideas[0]
+    first_utterance = next(
+        item for item in state.utterances if item.seq == first_idea.first_seq
+    )
+    latest_utterance = max(state.utterances, key=lambda item: item.seq)
+    state.decision_events.extend([
+        DecisionEvent(
+            id="D1",
+            seq=first_utterance.seq,
+            timestamp_s=first_utterance.timestamp_s,
+            event_type="idea_proposed",
+            actor_speaker_id=first_idea.originator_id,
+            idea_id=first_idea.id,
+            utterance_id=first_utterance.id,
+            source="analyzer",
+        ),
+        DecisionEvent(
+            id="D2",
+            seq=latest_utterance.seq,
+            timestamp_s=latest_utterance.timestamp_s,
+            event_type="idea_status_changed",
+            idea_id=first_idea.id,
+            from_status="proposed",
+            to_status="rejected",
+            source="manual",
+        ),
+    ])
+
+    graph = build_cognitive_graph(state, through_seq=first_utterance.seq)
+    event_node_ids = {
+        node["id"] for node in graph["nodes"]
+        if node["type"] == "decision_event"
+    }
+
+    assert "decision_event:D1" in event_node_ids
+    if latest_utterance.seq > first_utterance.seq:
+        assert "decision_event:D2" not in event_node_ids
+    assert graph["snapshot"]["decision_event_history_available"] is True
+
+
 def test_conflict_between_two_ideas_creates_contradiction_edge():
     state = build_demo_meeting()
     conflict = next(
