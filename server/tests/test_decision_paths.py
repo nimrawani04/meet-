@@ -46,11 +46,14 @@ def _path_fixture():
     refine_turn = turns_by_seq[idea.first_seq + 2]
     finish_turn = turns_by_seq[idea.first_seq + 3]
 
-    other_speakers = [
+    supporter = next(
         speaker for speaker in state.speakers
-        if speaker.id != idea.originator_id
-    ]
-    supporter, refiner = other_speakers[:2]
+        if speaker.id == support_turn.speaker_id
+    )
+    refiner = next(
+        speaker for speaker in state.speakers
+        if speaker.id == refine_turn.speaker_id
+    )
 
     conflict = state.conflicts[0]
     conflict.idea_a_id = idea.id
@@ -75,7 +78,7 @@ def _path_fixture():
         _event(
             "D4", "conflict_detected", conflict_turn.seq,
             conflict_id=conflict.id,
-            actor_speaker_id=conflict.speaker_b_id,
+            actor_speaker_id=conflict_turn.speaker_id,
             utterance_id=conflict_turn.id,
             timestamp_s=conflict_turn.timestamp_s,
         ),
@@ -138,6 +141,7 @@ def test_later_status_reversal_supersedes_earlier_adoption():
     assert path["outcome"] is None
     assert path["outcome_event_id"] is None
     assert path["has_recorded_outcome_event"] is False
+    assert path["reopened_after_terminal"] is True
     assert [item["to_status"] for item in path["status_transitions"]] == [
         "adopted",
         "building",
