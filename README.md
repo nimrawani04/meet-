@@ -146,6 +146,18 @@ Events cover idea proposals, support, refinements, adoption/compromise, detected
 
 The ledger is introduced prospectively. Older meeting records remain loadable, but the API does not invent missing historical events from current statuses; it reports when no decision history is available.
 
+## Decision Path Analytics API
+
+The decision-path projection summarizes each idea's recorded lifecycle using only the append-only event ledger:
+
+- `GET /api/meeting/decision-paths` — decision paths for the active meeting.
+- `GET /api/meetings/{meeting_id}/decision-paths` — decision paths for a stored meeting without activating it.
+- Optional `through_seq` limits the report to events recorded through a transcript turn.
+
+Per-idea paths report proposal-event availability, support and refinement events, unique participating speakers, linked conflicts, status transitions, recorded outcome, and proposal-to-outcome latency when both timestamped endpoints exist. The summary reports event counts, outcome categories, average measurable latency, and the participant count within the requested scope.
+
+**Evidence limitation:** the report does not infer proposal or outcome events from the current `Idea.status`. Legacy meetings without event history remain visible but their paths are marked incomplete. A recorded analyzer event is an application-generated classification, not proof of objective agreement, decision quality, or participant intent. Manual status changes remain distinguishable from transcript-derived events.
+
 ## Key API Endpoints
 
 - `GET /api/health` — System, ASR & LLM readiness status

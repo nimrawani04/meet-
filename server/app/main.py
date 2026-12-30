@@ -12,6 +12,7 @@ from .config import settings
 from .analyzer.cognitive_graph import build_cognitive_graph, build_graph_timeline
 from .analyzer.decision_review import analyze_decision_reviews
 from .analyzer.decision_events import build_decision_timeline
+from .analyzer.decision_paths import build_decision_paths
 from .engine import MeetingEngine
 from .models import (
     AddTurnRequest,
@@ -202,6 +203,32 @@ def _decision_timeline_response(
             through_seq=through_seq,
             event_type=event_type,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/meeting/decision-paths")
+def get_active_decision_paths(
+    through_seq: int | None = Query(default=None, ge=0),
+):
+    """Return event-backed proposal-to-outcome paths for the active meeting."""
+    try:
+        return build_decision_paths(engine.active_state, through_seq=through_seq)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/meetings/{meeting_id}/decision-paths")
+def get_meeting_decision_paths(
+    meeting_id: str,
+    through_seq: int | None = Query(default=None, ge=0),
+):
+    """Return decision paths for a stored meeting without activating it."""
+    state = engine.db.get_meeting(meeting_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    try:
+        return build_decision_paths(state, through_seq=through_seq)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
