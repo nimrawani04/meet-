@@ -116,6 +116,34 @@ def test_decision_path_reports_event_backed_lifecycle_and_latency():
     assert report["summary"]["average_decision_latency_seconds"] is not None
 
 
+def test_later_status_reversal_supersedes_earlier_adoption():
+    state, idea, _, _, _, _ = _path_fixture()
+    latest_turn = max(state.utterances, key=lambda turn: turn.seq)
+    state.decision_events.append(
+        _event(
+            "D6",
+            "idea_status_changed",
+            latest_turn.seq,
+            idea_id=idea.id,
+            source="manual",
+            from_status="adopted",
+            to_status="building",
+            timestamp_s=latest_turn.timestamp_s + latest_turn.duration_s,
+        )
+    )
+
+    report = build_decision_paths(state)
+    path = next(item for item in report["paths"] if item["idea_id"] == idea.id)
+
+    assert path["outcome"] is None
+    assert path["outcome_event_id"] is None
+    assert path["has_recorded_outcome_event"] is False
+    assert [item["to_status"] for item in path["status_transitions"]] == [
+        "adopted",
+        "building",
+    ]
+
+
 def test_legacy_current_status_is_not_invented_as_historical_outcome():
     state = build_demo_meeting()
     state.decision_events = []
