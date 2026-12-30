@@ -154,6 +154,7 @@ def _path_for_idea(
         )
         turn_latency = outcome_event.seq - proposal_event.seq
 
+    participant_count = len(participant_ids)
     event_type_counts = Counter(event.event_type for event in idea_events)
     recorded_status = (
         outcome_event.to_status
