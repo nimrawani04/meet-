@@ -117,7 +117,7 @@ def test_historical_graph_excludes_decision_events_after_prefix():
     latest_utterance = max(state.utterances, key=lambda item: item.seq)
     state.decision_events.extend([
         DecisionEvent(
-            id="D1",
+            id="TEST-EARLY",
             seq=first_utterance.seq,
             timestamp_s=first_utterance.timestamp_s,
             event_type="idea_proposed",
@@ -127,7 +127,7 @@ def test_historical_graph_excludes_decision_events_after_prefix():
             source="analyzer",
         ),
         DecisionEvent(
-            id="D2",
+            id="TEST-LATE",
             seq=latest_utterance.seq,
             timestamp_s=latest_utterance.timestamp_s,
             event_type="idea_status_changed",
@@ -144,9 +144,9 @@ def test_historical_graph_excludes_decision_events_after_prefix():
         if node["type"] == "decision_event"
     }
 
-    assert "decision_event:D1" in event_node_ids
+    assert "decision_event:TEST-EARLY" in event_node_ids
     if latest_utterance.seq > first_utterance.seq:
-        assert "decision_event:D2" not in event_node_ids
+        assert "decision_event:TEST-LATE" not in event_node_ids
     assert graph["snapshot"]["decision_event_history_available"] is True
 
 
