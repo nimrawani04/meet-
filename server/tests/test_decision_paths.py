@@ -57,6 +57,9 @@ def _path_fixture():
 
     conflict = state.conflicts[0]
     conflict.idea_a_id = idea.id
+    for other_conflict in state.conflicts[1:]:
+        other_conflict.idea_a_id = None
+        other_conflict.idea_b_id = None
     conflict_turn = turns_by_seq[conflict.seq]
 
     state.decision_events = [
