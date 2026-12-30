@@ -404,7 +404,7 @@ def _build_current_cognitive_graph(state: MeetingState) -> dict[str, Any]:
                 utterance_id=decision_event.utterance_id if evidence_seq is not None else None,
                 metadata=event_metadata,
             )
-        if decision_event.utterance_id in utterances:
+        if evidence_seq is not None and decision_event.utterance_id in utterances:
             add_edge(
                 event_node,
                 f"utterance:{decision_event.utterance_id}",
