@@ -30,7 +30,7 @@ def _validate_event(event: Any, where: str) -> dict[str, Any]:
     if not isinstance(event, dict):
         raise ValueError(f"{where} must be a JSON object.")
     event_type = event.get("event_type")
-    if event_type not in EVENT_TYPES:
+    if not isinstance(event_type, str) or event_type not in EVENT_TYPES:
         raise ValueError(f"{where}.event_type is unsupported: {event_type!r}.")
     seq = event.get("seq")
     if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
