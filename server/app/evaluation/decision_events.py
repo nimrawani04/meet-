@@ -269,6 +269,8 @@ def evaluate_dataset(
     seq_tolerance: int = 0,
 ) -> dict[str, Any]:
     """Aggregate evaluation results across meeting-level dataset records."""
+    if isinstance(seq_tolerance, bool) or not isinstance(seq_tolerance, int) or seq_tolerance < 0:
+        raise ValueError("seq_tolerance must be a non-negative integer.")
     per_meeting = []
     counts_by_type: dict[str, Counter[str]] = {}
     tp_total = pred_total = gold_total = 0
