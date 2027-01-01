@@ -120,6 +120,17 @@ def test_invalid_events_and_tolerances_are_rejected():
         evaluate_meeting([], [], seq_tolerance=-1)
 
 
+def test_zero_predictions_against_gold_events_produces_zero_f1():
+    result = evaluate_meeting(
+        [],
+        [event("idea_proposed", 1)],
+    )
+
+    assert result["metrics"]["precision"] is None
+    assert result["metrics"]["recall"] == 0.0
+    assert result["metrics"]["f1"] == 0.0
+
+
 def test_empty_dataset_is_valid_and_reports_undefined_metrics():
     result = evaluate_dataset([])
 
