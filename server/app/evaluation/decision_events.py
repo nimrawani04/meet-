@@ -46,11 +46,19 @@ def _validate_event(event: Any, where: str) -> dict[str, Any]:
     actor = event.get("actor_speaker_id")
     if actor is not None and not isinstance(actor, str):
         raise ValueError(f"{where}.actor_speaker_id must be a string or null.")
+    idea_id = event.get("idea_id")
+    conflict_id = event.get("conflict_id")
+    if idea_id is not None and not isinstance(idea_id, str):
+        raise ValueError(f"{where}.idea_id must be a string or null.")
+    if conflict_id is not None and not isinstance(conflict_id, str):
+        raise ValueError(f"{where}.conflict_id must be a string or null.")
     return {
         "event_type": event_type,
         "seq": seq,
         "timestamp_s": float(timestamp) if timestamp is not None else None,
         "actor_speaker_id": actor,
+        "idea_id": idea_id,
+        "conflict_id": conflict_id,
         "id": event.get("id"),
     }
 
@@ -92,6 +100,12 @@ def _match_one_type(
             gold_index
             for gold_index, annotation in enumerate(gold)
             if abs(pred["seq"] - annotation["seq"]) <= seq_tolerance
+            and all(
+                pred[key] is None
+                or annotation[key] is None
+                or pred[key] == annotation[key]
+                for key in ("idea_id", "conflict_id")
+            )
         ]
 
         def preference(gold_index: int) -> tuple[float, float, int]:
