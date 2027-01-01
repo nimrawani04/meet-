@@ -60,10 +60,12 @@ def _metrics(tp: int, predicted: int, gold: int) -> dict[str, Any]:
     fn = gold - tp
     precision = tp / predicted if predicted else None
     recall = tp / gold if gold else None
-    if precision is not None and recall is not None and precision + recall:
-        f1 = 2 * precision * recall / (precision + recall)
-    elif precision == 0 and recall == 0:
+    if predicted == 0 and gold == 0:
+        f1 = None
+    elif tp == 0:
         f1 = 0.0
+    elif precision is not None and recall is not None and precision + recall:
+        f1 = 2 * precision * recall / (precision + recall)
     else:
         f1 = None
     return {
