@@ -134,6 +134,9 @@ def test_invalid_events_and_tolerances_are_rejected():
     with pytest.raises(ValueError, match="event_type"):
         evaluate_meeting([event("unknown", 1)], [])
 
+    with pytest.raises(ValueError, match="event_type"):
+        evaluate_meeting([event([], 1)], [])
+
     with pytest.raises(ValueError, match="non-negative integer"):
         evaluate_meeting([event("idea_proposed", -1)], [])
 
