@@ -83,6 +83,27 @@ def test_event_types_are_matched_exactly():
     assert result["metrics"]["false_negatives"] == 1
 
 
+def test_same_turn_events_for_different_ideas_do_not_match():
+    predicted = [
+        {
+            **event("idea_supported", 4),
+            "idea_id": "I-1",
+        }
+    ]
+    gold = [
+        {
+            **event("idea_supported", 4),
+            "idea_id": "I-2",
+        }
+    ]
+
+    result = evaluate_meeting(predicted, gold)
+
+    assert result["metrics"]["true_positives"] == 0
+    assert result["metrics"]["false_positives"] == 1
+    assert result["metrics"]["false_negatives"] == 1
+
+
 def test_dataset_aggregates_meetings_and_accepts_exported_meeting_state():
     records = [
         {
