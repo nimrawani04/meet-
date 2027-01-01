@@ -161,6 +161,11 @@ def test_empty_dataset_is_valid_and_reports_undefined_metrics():
     assert result["overall"]["f1"] is None
 
 
+def test_dataset_rejects_negative_tolerance_even_when_empty():
+    with pytest.raises(ValueError, match="seq_tolerance"):
+        evaluate_dataset([], seq_tolerance=-1)
+
+
 def test_jsonl_loader_and_cli_write_report(tmp_path, capsys):
     dataset_path = tmp_path / "annotations.jsonl"
     output_path = tmp_path / "report.json"
