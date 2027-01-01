@@ -158,6 +158,26 @@ Per-idea paths report proposal-event availability, support and refinement events
 
 **Evidence limitation:** the report does not infer proposal or outcome events from the current `Idea.status`. Legacy meetings without event history remain visible but their paths are marked incomplete. A recorded analyzer event is an application-generated classification, not proof of objective agreement, decision quality, or participant intent. Manual status changes remain distinguishable from transcript-derived events.
 
+## Decision Event Evaluation
+
+Synnoia includes an offline evaluation tool for comparing analyzer-generated decision events with human annotations. It reports micro and per-event-type precision, recall, and F1, plus actor-ID accuracy and sequence/timestamp localization errors.
+
+Run it from the `server/` directory:
+
+```bash
+python -m app.evaluation.decision_events path/to/annotated_meetings.jsonl
+```
+
+Optional sequence tolerance and JSON output:
+
+```bash
+python -m app.evaluation.decision_events path/to/annotated_meetings.jsonl --seq-tolerance 1 --output evaluation_report.json
+```
+
+Each JSONL record contains a `meeting_id`, `predicted_events` (or `meeting_state.decision_events`), and `gold_events`. Gold events must be manually annotated; the illustrative format and recommended annotation workflow are documented in [the decision-event evaluation protocol](research/decision-event-evaluation.md). The default sequence tolerance is zero, and any non-zero tolerance should be justified and reported.
+
+The report evaluates event extraction against annotations. It is not a score of consensus, decision quality, fairness, or participant intent. Use meeting-level held-out data and independent annotation/adjudication before making research claims.
+
 ## Key API Endpoints
 
 - `GET /api/health` — System, ASR & LLM readiness status
