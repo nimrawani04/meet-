@@ -72,7 +72,7 @@ The example above is illustrative only; it is not measured or gold-labeled resea
 }
 ```
 
-Each event requires `event_type` and a non-negative integer `seq`. Optional fields are `id`, `timestamp_s`, and `actor_speaker_id`. Speaker IDs in predictions and gold annotations must refer to the same diarized speaker mapping.
+Each event requires `event_type` and a non-negative integer `seq`. Optional fields are `id`, `timestamp_s`, `actor_speaker_id`, `idea_id`, and `conflict_id`. When both the prediction and annotation provide the same target field, it must match as well; this avoids matching two same-type events about different ideas or conflicts on one turn. Speaker IDs and target IDs in predictions and gold annotations must refer to the same meeting-level mapping.
 
 ## 5. Matching and metrics
 
