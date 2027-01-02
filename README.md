@@ -195,3 +195,32 @@ The report evaluates event extraction against annotations. It is not a score of 
 ## License
 
 MIT
+
+
+## Inter-Annotator Agreement
+
+Before scoring Synnoia against adjudicated human labels, compare two independent
+annotation passes with the agreement tool. It reports one-to-one event matching
+(precision, recall, and F1 by event type), exact-turn Cohen's kappa for binary
+event presence, and speaker-ID agreement on matched events.
+
+Run from the `server/` directory:
+
+```bash
+python -m app.evaluation.annotator_agreement path/to/paired_annotations.jsonl
+```
+
+Optional event-turn tolerance and JSON output:
+
+```bash
+python -m app.evaluation.annotator_agreement path/to/paired_annotations.jsonl --seq-tolerance 1 --output agreement_report.json
+```
+
+Each JSONL record contains `meeting_id`, `turn_count`, two distinct annotator IDs,
+and `annotator_a_events` / `annotator_b_events`. Sequences are one-based by default;
+set `seq_origin` to `0` for zero-based transcripts. Event matching can use a
+sequence tolerance, but Cohen's kappa always uses exact turn positions. See
+[the annotation and evaluation protocol](research/decision-event-evaluation.md)
+for the schema and interpretation limits.
+
+This report measures agreement between human annotators, not model accuracy.

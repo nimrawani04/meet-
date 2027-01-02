@@ -11,6 +11,7 @@ on:
       - research/decision-event-graph
       - research/decision-event-evaluation
       - research/decision-path-analytics
+      - research/inter-annotator-agreement
     paths:
       - "server/**"
       - ".github/workflows/server-tests.yml"
