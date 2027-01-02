@@ -39,51 +39,63 @@ One JSON object per line:
 ```json
 {
   "meeting_id": "pilot-001",
-  "predicted_events": [
+  "turn_count": 12,
+  "seq_origin": 1,
+  "annotator_a_id": "annotator-1",
+  "annotator_b_id": "annotator-2",
+  "annotator_a_events": [
     {
-      "id": "D1",
       "event_type": "idea_proposed",
       "seq": 2,
       "timestamp_s": 4.6,
-      "actor_speaker_id": "S1"
+      "actor_speaker_id": "S1",
+      "idea_id": "I1"
     }
   ],
-  "gold_events": [
+  "annotator_b_events": [
     {
-      "id": "G1",
       "event_type": "idea_proposed",
       "seq": 2,
       "timestamp_s": 4.7,
-      "actor_speaker_id": "S1"
+      "actor_speaker_id": "S1",
+      "idea_id": "I1"
     }
   ]
 }
 ```
 
-The example above is illustrative only; it is not measured or gold-labeled research data. You may provide `meeting_state.decision_events` instead of `predicted_events` when using a Synnoia meeting JSON export:
+Each record represents two independent annotation passes over the same meeting transcript. The annotator IDs must be distinct. `turn_count` is the number of transcript turns. Synnoia uses one-based turn sequences; set `seq_origin` to `0` only for a zero-based transcript. Every event sequence must fall within the declared range. The event fields follow the decision-event evaluator's schema.
 
-```json
-{
-  "meeting_id": "pilot-001",
-  "meeting_state": {
-    "decision_events": []
-  },
-  "gold_events": []
-}
+Never merge the two annotators' labels before measuring agreement. Do not expose Synnoia predictions to annotators during this reliability pass. Speaker IDs must use the same diarization mapping for both annotators.
+
+## 5. Agreement metrics
+
+The agreement tool reports two distinct measures:
+
+- **One-to-one event matching:** event-type precision, recall, and F1 between annotator A and annotator B. A candidate pair must have the same event type, be within the configured sequence tolerance, and not conflict on an idea or conflict ID when both annotations provide that ID. A gold annotation can match at most one event.
+- **Turn-presence agreement:** per-event-type observed agreement and Cohen's kappa over every transcript turn, including turns where both annotators did not assign that event type. This uses exact turn positions, even when a non-zero event-matching tolerance is configured.
+- **Actor identity agreement:** the proportion of matched events with equal speaker IDs, among matches where both annotators supplied an actor.
+
+The default event sequence tolerance is zero. Report any non-zero tolerance and interpret the turn-presence kappa separately. Event-level matching can distinguish multiple same-type events on a turn; binary turn-presence agreement intentionally treats them as one positive turn.
+
+Cohen's kappa is `null` when expected agreement is 1 (for example, both annotators mark a class absent on every turn) or there are no turns. In those cases, report the positive counts and observed agreement; do not replace the undefined kappa with an invented value. Kappa can also be affected by class prevalence, so report raw agreement and event counts alongside it.
+
+## 6. Run the tools
+
+From the `server/` directory, compare two annotators:
+
+```bash
+python -m app.evaluation.annotator_agreement path/to/paired_annotations.jsonl --seq-tolerance 1 --output agreement_report.json
 ```
 
-Each event requires `event_type` and a non-negative integer `seq`. Optional fields are `id`, `timestamp_s`, `actor_speaker_id`, `idea_id`, and `conflict_id`. When both the prediction and annotation provide the same target field, it must match as well; this avoids matching two same-type events about different ideas or conflicts on one turn. Speaker IDs and target IDs in predictions and gold annotations must refer to the same meeting-level mapping.
+Then evaluate the adjudicated gold labels against Synnoia:
 
-## 5. Matching and metrics
+```bash
+python -m app.evaluation.decision_events path/to/adjudicated_annotations.jsonl --output evaluation_report.json
+```
 
-The evaluator matches events only when their event types agree and their transcript sequence difference is within the configured tolerance. Matching is one-to-one, so a single gold annotation cannot satisfy duplicate predictions.
+The first report measures human-label consistency; the second measures analyzer event extraction against an adjudicated reference. Do not substitute one for the other.
 
-Report:
-- Micro precision, recall, and F1 overall and per event type.
-- False positives and false negatives per type.
-- Actor-ID accuracy on matched events whose gold annotation includes an actor.
-- Mean absolute sequence error and timestamp error on matched events with the relevant values.
+## 7. Interpretation limits
 
-The default sequence tolerance is zero. A non-zero tolerance should be justified and reported; run sensitivity comparisons rather than selecting a tolerance only because it improves a test score. Actor identity and localization are secondary metrics and do not change event-detection TP/FP/FN counts.
-
-The evaluator does not infer historical labels from current idea/conflict statuses. It also does not claim that event extraction measures consensus, decision quality, fairness, or participant intent.
+The evaluator does not infer historical labels from current idea/conflict statuses. These annotation and evaluation tools do not establish consensus, decision quality, fairness, or participant intent. Validate the codebook on pilot meetings and document adjudication decisions before publication claims.
