@@ -31,7 +31,7 @@ def _validate_record(record: Any, index: int) -> dict[str, Any]:
         raise ValueError(f"{where}.turn_count must be a non-negative integer.")
 
     seq_origin = record.get("seq_origin", 1)
-    if isinstance(seq_origin, bool) or seq_origin not in (0, 1):
+    if isinstance(seq_origin, bool) or not isinstance(seq_origin, int) or seq_origin not in (0, 1):
         raise ValueError(f"{where}.seq_origin must be 0 or 1.")
 
     annotator_a_id = record.get("annotator_a_id", "annotator_a")
@@ -180,16 +180,6 @@ def evaluate_meeting(
         event_a["actor_speaker_id"] == event_b["actor_speaker_id"]
         for event_a, event_b in actor_comparable
     )
-
-    turn_level = _turn_agreement(
-        events_a,
-        events_b,
-        turn_count=clean["turn_count"],
-        seq_origin=clean["seq_origin"],
-    )
-    turn_level["cohens_kappa"] = None
-    # A single binary kappa across all (event type, turn) cells is not the
-    # same estimand as the per-type kappas, so only per-type kappa is reported.
 
     return {
         "meeting_id": clean["meeting_id"],
